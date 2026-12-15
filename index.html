@@ -33,6 +33,17 @@
     .details { width:100%; text-align:left; border-top:1px solid var(--line); margin-top:18px; padding-top:14px; }
     .details p { margin:5px 0; }
     .payload { margin-top:16px; padding:12px; border-radius:8px; background:#f3f6f9; color:#344555; font:12px/1.5 Consolas,monospace; overflow-wrap:anywhere; }
+    .history-card { margin-top:20px; }
+    .history-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    .history-head h2 { margin:0; }
+    .history-list { display:grid; gap:10px; margin-top:16px; }
+    .history-row { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px; border:1px solid var(--line); border-radius:9px; }
+    .history-row p { margin:3px 0; }
+    .history-actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .secondary { background:#e9eff4; color:var(--ink); padding:8px 11px; font-size:14px; }
+    .secondary:hover { background:#dbe5ed; }
+    .danger { color:#a51d18; }
+    .history-empty { color:var(--muted); margin:14px 0 0; }
     @media (max-width:720px) { .layout { grid-template-columns:1fr; } }
     @media (max-width:460px) { .fields { grid-template-columns:1fr; } main { margin:18px auto; } .card { padding:17px; } }
   </style>
@@ -77,6 +88,14 @@
       <div id="payload" class="payload" hidden></div>
     </section>
   </div>
+  <section class="card history-card" aria-labelledby="history-title">
+    <div class="history-head">
+      <h2 id="history-title">Istoric etichete generate</h2>
+      <button id="clear-history" class="secondary danger" type="button" hidden>Șterge istoricul</button>
+    </div>
+    <p id="history-empty" class="history-empty">Etichetele generate vor apărea aici, în acest browser.</p>
+    <div id="history-list" class="history-list"></div>
+  </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
@@ -88,6 +107,10 @@
   const error = document.getElementById('error');
   const download = document.getElementById('download');
   const button = document.getElementById('generate');
+  const historyList = document.getElementById('history-list');
+  const historyEmpty = document.getElementById('history-empty');
+  const clearHistoryButton = document.getElementById('clear-history');
+  const historyKey = 'matcoba-label-generator-history-v1';
 
   function makePayload(v) {
     // Șablonul original, cu delimitatorul @ în locul ghilimelelor.
@@ -140,6 +163,61 @@
     } catch (e) { error.textContent='Nu s-a putut genera imaginea. Reîncarcă pagina și încearcă din nou.'; }
     finally { button.disabled=false; button.textContent='Generează codul QR'; }
   });
+  function getHistory() {
+    try { return JSON.parse(localStorage.getItem(historyKey) || '[]'); }
+    catch { return []; }
+  }
+  function renderHistory() {
+    const items=getHistory();
+    historyEmpty.hidden=items.length>0;
+    clearHistoryButton.hidden=items.length===0;
+    historyList.innerHTML=items.map(item => `<article class="history-row">
+      <div><p><strong>${escapeHtml(item.pn)}</strong> · Batch: ${escapeHtml(item.batch)}</p>
+      <p>Prod.: ${escapeHtml(item.production)} · Exp.: ${escapeHtml(item.expiry)}</p>
+      <small>${escapeHtml(new Date(item.createdAt).toLocaleString('ro-RO'))}</small></div>
+      <div class="history-actions"><button class="secondary" type="button" data-regenerate="${escapeHtml(item.id)}">Regenerează</button>
+      <button class="secondary danger" type="button" data-delete="${escapeHtml(item.id)}">Șterge</button></div>
+    </article>`).join('');
+  }
+  let restoringHistory=false;
+  form.addEventListener('submit', event => {
+    const shouldSave=!restoringHistory;
+    if (!shouldSave) return;
+    setTimeout(() => {
+      if (download.hidden) return;
+      const v=readValues();
+      const items=getHistory();
+      items.unshift({id:`${Date.now()}-${Math.random().toString(36).slice(2)}`,createdAt:new Date().toISOString(),...v});
+      try { localStorage.setItem(historyKey,JSON.stringify(items.slice(0,100))); renderHistory(); }
+      catch { error.textContent='Eticheta a fost generată, dar istoricul nu s-a putut salva în acest browser.'; }
+    },0);
+  }, true);
+  historyList.addEventListener('click', event => {
+    const regenerate=event.target.closest('[data-regenerate]');
+    const remove=event.target.closest('[data-delete]');
+    if (regenerate) {
+      const item=getHistory().find(x=>x.id===regenerate.dataset.regenerate);
+      if (item) {
+        document.getElementById('pn').value=item.pn;
+        document.getElementById('batch').value=item.batch;
+        document.getElementById('production').value=item.production;
+        document.getElementById('expiry').value=item.expiry;
+        restoringHistory=true; form.requestSubmit(); restoringHistory=false;
+      }
+    }
+    if (remove) {
+      try { localStorage.setItem(historyKey,JSON.stringify(getHistory().filter(x=>x.id!==remove.dataset.delete))); }
+      catch { error.textContent='Istoricul nu a putut fi modificat în acest browser.'; }
+      renderHistory();
+    }
+  });
+  clearHistoryButton.addEventListener('click', () => {
+    if (confirm('Ștergi tot istoricul salvat în acest browser?')) {
+      try { localStorage.removeItem(historyKey); renderHistory(); }
+      catch { error.textContent='Istoricul nu a putut fi șters în acest browser.'; }
+    }
+  });
+  renderHistory();
   function escapeHtml(s) { return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
   function safeName(s) { return s.replace(/[^a-z0-9_-]+/gi,'_').replace(/^_+|_+$/g,'') || 'eticheta'; }
 })();
