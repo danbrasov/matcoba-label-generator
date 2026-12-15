@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>QR - MatCoba Label generator</title>
   <style>
     :root { color-scheme: light; --ink:#17212b; --muted:#607080; --line:#d5dde5; --accent:#1268a8; --bg:#f3f6f9; }
@@ -64,10 +64,10 @@
       main { width:100%; margin:0; }
       h1, .intro, #label-form, .history-card, #scanner-dialog { display:none !important; }
       .layout { display:block; }
-      .preview { min-height:0; display:grid; grid-template-columns:105mm minmax(0,1fr); grid-template-rows:auto 1fr auto; align-items:center; justify-items:center; gap:4mm 8mm; padding:0; border:0; border-radius:0; box-shadow:none; text-align:left; break-inside:avoid; }
+      .preview { min-height:0; display:grid; grid-template-columns:52.5mm minmax(0,1fr); grid-template-rows:auto 1fr auto; align-items:center; justify-items:center; gap:4mm 8mm; padding:0; border:0; border-radius:0; box-shadow:none; text-align:left; break-inside:avoid; }
       .preview h2 { grid-column:1 / -1; margin:0; font-size:12pt; }
-      #qr { min-height:0; width:105mm; height:105mm; }
-      #qr canvas, #qr img { width:105mm !important; height:105mm !important; max-width:105mm; }
+      #qr { min-height:0; width:52.5mm; height:52.5mm; }
+      #qr canvas, #qr img { width:52.5mm !important; height:52.5mm !important; max-width:52.5mm; }
       .details { align-self:end; margin:0; padding:0; border:0; font-size:11pt; }
       .details p { margin:0 0 3mm; }
       .payload { grid-column:2; align-self:start; width:100%; margin:0; padding:3mm; border:1px solid #bbb; border-radius:0; background:#fff; color:#111; font:7pt/1.3 Consolas,monospace; overflow-wrap:anywhere; }
