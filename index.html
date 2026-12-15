@@ -1,0 +1,151 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QR - MatCoba Label generator</title>
+  <style>
+    :root { color-scheme: light; --ink:#17212b; --muted:#607080; --line:#d5dde5; --accent:#1268a8; --bg:#f3f6f9; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 "Segoe UI",Arial,sans-serif; }
+    main { width:min(980px,100% - 32px); margin:32px auto; }
+    h1 { margin:0 0 6px; font-size:clamp(24px,4vw,34px); }
+    .intro { margin:0 0 24px; color:var(--muted); }
+    .layout { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr); gap:20px; align-items:start; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:22px; box-shadow:0 5px 18px #17212b0a; }
+    h2 { margin:0 0 18px; font-size:19px; }
+    .fields { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    label { display:block; font-weight:650; font-size:14px; }
+    input { width:100%; margin-top:6px; padding:11px 12px; border:1px solid #aebbc8; border-radius:8px; font:inherit; }
+    input:focus { outline:3px solid #1268a833; border-color:var(--accent); }
+    small { display:block; margin-top:5px; color:var(--muted); font-weight:400; }
+    button { border:0; border-radius:8px; padding:12px 16px; background:var(--accent); color:#fff; font:650 15px inherit; cursor:pointer; }
+    button:hover { background:#0b568f; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }
+    .download { display:inline-block; text-decoration:none; border-radius:8px; padding:12px 16px; background:#1b7848; color:white; font-weight:650; }
+    .download[hidden] { display:none; }
+    .error { min-height:22px; margin:12px 0 0; color:#b3261e; }
+    .preview { min-height:320px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+    #qr { min-height:220px; display:grid; place-items:center; }
+    #qr canvas, #qr img { max-width:100%; height:auto; image-rendering:pixelated; }
+    .empty { color:var(--muted); }
+    .details { width:100%; text-align:left; border-top:1px solid var(--line); margin-top:18px; padding-top:14px; }
+    .details p { margin:5px 0; }
+    .payload { margin-top:16px; padding:12px; border-radius:8px; background:#f3f6f9; color:#344555; font:12px/1.5 Consolas,monospace; overflow-wrap:anywhere; }
+    @media (max-width:720px) { .layout { grid-template-columns:1fr; } }
+    @media (max-width:460px) { .fields { grid-template-columns:1fr; } main { margin:18px auto; } .card { padding:17px; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>QR - MatCoba Label generator</h1>
+  <p class="intro">Editeaza cele patru valori ?i genereaza codul QR �mpreuna cu eticheta PNG.</p>
+  <div class="layout">
+    <section class="card" aria-labelledby="form-title">
+      <h2 id="form-title">Date baterie</h2>
+      <form id="label-form">
+        <div class="fields">
+          <label for="pn">PN celula (@P)
+            <input id="pn" name="pn" placeholder="Exemplu: 801234" required autocomplete="off">
+            <small>Exemplu: 801234</small>
+          </label>
+          <label for="batch">Batch (@1T)
+            <input id="batch" name="batch" placeholder="1302 sau Renata 100445826" required autocomplete="off">
+            <small>Exemplu: 1302 sau Renata 100445826</small>
+          </label>
+          <label for="production">Data produc?iei (@6D)
+            <input id="production" name="production" type="text" inputmode="numeric" placeholder="Exemplu: 20260514" pattern="[0-9]{8}" maxlength="8" required autocomplete="off">
+            <small>Format: yyyymmdd</small>
+          </label>
+          <label for="expiry">Data expirarii (@14D)
+            <input id="expiry" name="expiry" type="text" inputmode="numeric" placeholder="Exemplu: 20361214" pattern="[0-9]{8}" maxlength="8" required autocomplete="off">
+            <small>Format: yyyymmdd, conform produsului</small>
+          </label>
+        </div>
+        <div class="actions">
+          <button id="generate" type="submit">Genereaza codul QR</button>
+          <a id="download" class="download" hidden>Descarca eticheta PNG</a>
+        </div>
+        <p id="error" class="error" role="alert"></p>
+      </form>
+    </section>
+    <section class="card preview" aria-live="polite">
+      <h2>Previzualizare eticheta</h2>
+      <div id="qr"><span class="empty">Completeaza c�mpurile ?i apasa "Genereaza codul QR".</span></div>
+      <div id="details" class="details" hidden></div>
+      <div id="payload" class="payload" hidden></div>
+    </section>
+  </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(() => {
+  const form = document.getElementById('label-form');
+  const qrBox = document.getElementById('qr');
+  const details = document.getElementById('details');
+  const payloadBox = document.getElementById('payload');
+  const error = document.getElementById('error');
+  const download = document.getElementById('download');
+  const button = document.getElementById('generate');
+
+  function makePayload(v) {
+    // ?ablonul original, cu delimitatorul @ �n locul ghilimelelor.
+    return `[)>@06@12S0002@P${v.pn}@Q457600NAR000@1P-@12V-@20T1@VBrasov@1Z-@1T${v.batch}@2TN@16K-@3S2874033@2P1@K00000@6D${v.production}@14D${v.expiry}@ZN@31P-@20P-@30P0@@`;
+  }
+  function readValues() {
+    return {
+      pn: document.getElementById('pn').value.trim(),
+      batch: document.getElementById('batch').value.trim(),
+      production: document.getElementById('production').value.trim(),
+      expiry: document.getElementById('expiry').value.trim()
+    };
+  }
+  function validDate(s) {
+    if (!/^\d{8}$/.test(s)) return false;
+    const y=+s.slice(0,4), m=+s.slice(4,6), d=+s.slice(6,8);
+    const dt=new Date(Date.UTC(y,m-1,d));
+    return dt.getUTCFullYear()===y && dt.getUTCMonth()===m-1 && dt.getUTCDate()===d;
+  }
+  function drawDownload(qrCanvas, v) {
+    const scale=2, width=900, qrSize=480, pad=34;
+    const textLines=[['PN celula',v.pn],['Batch',v.batch],['Data produc?iei',v.production],['Data expirarii',v.expiry]];
+    const height=qrSize+pad*2+36+textLines.length*47+24;
+    const canvas=document.createElement('canvas'); canvas.width=width*scale; canvas.height=height*scale;
+    const ctx=canvas.getContext('2d'); ctx.scale(scale,scale); ctx.fillStyle='#fff'; ctx.fillRect(0,0,width,height);
+    const x=(width-qrSize)/2; ctx.imageSmoothingEnabled=false; ctx.drawImage(qrCanvas,x,pad,qrSize,qrSize);
+    ctx.fillStyle='#111'; ctx.textAlign='left'; ctx.font='600 25px Arial';
+    let y=pad+qrSize+45;
+    for (const [label,value] of textLines) { ctx.fillText(label+':',pad,y); ctx.font='24px Arial'; ctx.fillText(value,pad+245,y); ctx.font='600 25px Arial'; y+=47; }
+    return canvas.toDataURL('image/png');
+  }
+  form.addEventListener('submit', (event) => {
+    event.preventDefault(); error.textContent=''; download.hidden=true;
+    if (typeof QRCode === 'undefined') { error.textContent='Nu s-a �ncarcat biblioteca QR. Verifica conexiunea la internet ?i re�ncarca pagina.'; return; }
+    if (!form.reportValidity()) return;
+    const v=readValues();
+    if (!validDate(v.production) || !validDate(v.expiry)) { error.textContent='Introdu date calendaristice valide �n formatul yyyymmdd.'; return; }
+    button.disabled=true; button.textContent='Se genereaza.';
+    qrBox.replaceChildren();
+    try {
+      new QRCode(qrBox,{text:makePayload(v),width:440,height:440,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+      const qrCanvas=qrBox.querySelector('canvas');
+      if (!qrCanvas) throw new Error('QR canvas unavailable');
+      details.innerHTML=`<p><strong>PN celula:</strong> ${escapeHtml(v.pn)}</p><p><strong>Batch:</strong> ${escapeHtml(v.batch)}</p><p><strong>Data produc?iei:</strong> ${v.production}</p><p><strong>Data expirarii:</strong> ${v.expiry}</p>`;
+      details.hidden=false;
+      payloadBox.textContent=makePayload(v); payloadBox.hidden=false;
+      download.href=drawDownload(qrCanvas,v);
+      download.download=`Eticheta_QR_${safeName(v.pn)}_${safeName(v.batch)}.png`;
+      download.hidden=false;
+    } catch (e) { error.textContent='Nu s-a putut genera imaginea. Re�ncarca pagina ?i �ncearca din nou.'; }
+    finally { button.disabled=false; button.textContent='Genereaza codul QR'; }
+  });
+  function escapeHtml(s) { return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function safeName(s) { return s.replace(/[^a-z0-9_-]+/gi,'_').replace(/^_+|_+$/g,'') || 'eticheta'; }
+})();
+</script>
+</body>
+</html>
+
+
