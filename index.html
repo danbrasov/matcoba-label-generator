@@ -58,12 +58,12 @@
       <form id="label-form">
         <div class="fields">
           <label for="pn">PN celulă (@P)
-            <input id="pn" name="pn" placeholder="Exemplu: 801234" required autocomplete="off">
+            <input id="pn" name="pn" type="text" inputmode="numeric" pattern="[0-9]+" placeholder="Exemplu: 801234" required autocomplete="off">
             <small>Exemplu: 801234</small>
           </label>
           <label for="batch">Batch (@1T)
-            <input id="batch" name="batch" placeholder="1302 sau Renata 100445826" required autocomplete="off">
-            <small>Exemplu: 1302 sau Renata 100445826</small>
+            <input id="batch" name="batch" type="text" inputmode="numeric" pattern="[0-9]+" placeholder="Exemplu: 1302" required autocomplete="off">
+            <small>Doar cifre. Exemplu: 1302</small>
           </label>
           <label for="production">Data producției (@6D)
             <input id="production" name="production" type="text" inputmode="numeric" placeholder="Exemplu: 20260514" pattern="[0-9]{8}" maxlength="8" required autocomplete="off">
@@ -91,7 +91,6 @@
   <section class="card history-card" aria-labelledby="history-title">
     <div class="history-head">
       <h2 id="history-title">Istoric etichete generate</h2>
-      <button id="clear-history" class="secondary danger" type="button" hidden>Șterge istoricul</button>
     </div>
     <p id="history-empty" class="history-empty">Etichetele generate vor apărea aici, în acest browser.</p>
     <div id="history-list" class="history-list"></div>
@@ -109,7 +108,6 @@
   const button = document.getElementById('generate');
   const historyList = document.getElementById('history-list');
   const historyEmpty = document.getElementById('history-empty');
-  const clearHistoryButton = document.getElementById('clear-history');
   const historyKey = 'matcoba-label-generator-history-v1';
 
   function makePayload(v) {
@@ -168,15 +166,13 @@
     catch { return []; }
   }
   function renderHistory() {
-    const items=getHistory();
+    const items=getHistory().sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
     historyEmpty.hidden=items.length>0;
-    clearHistoryButton.hidden=items.length===0;
     historyList.innerHTML=items.map(item => `<article class="history-row">
       <div><p><strong>${escapeHtml(item.pn)}</strong> · Batch: ${escapeHtml(item.batch)}</p>
       <p>Prod.: ${escapeHtml(item.production)} · Exp.: ${escapeHtml(item.expiry)}</p>
       <small>${escapeHtml(new Date(item.createdAt).toLocaleString('ro-RO'))}</small></div>
-      <div class="history-actions"><button class="secondary" type="button" data-regenerate="${escapeHtml(item.id)}">Regenerează</button>
-      <button class="secondary danger" type="button" data-delete="${escapeHtml(item.id)}">Șterge</button></div>
+      <div class="history-actions"><button class="secondary" type="button" data-regenerate="${escapeHtml(item.id)}">Regenerează</button></div>
     </article>`).join('');
   }
   let restoringHistory=false;
@@ -194,7 +190,6 @@
   }, true);
   historyList.addEventListener('click', event => {
     const regenerate=event.target.closest('[data-regenerate]');
-    const remove=event.target.closest('[data-delete]');
     if (regenerate) {
       const item=getHistory().find(x=>x.id===regenerate.dataset.regenerate);
       if (item) {
@@ -204,17 +199,6 @@
         document.getElementById('expiry').value=item.expiry;
         restoringHistory=true; form.requestSubmit(); restoringHistory=false;
       }
-    }
-    if (remove) {
-      try { localStorage.setItem(historyKey,JSON.stringify(getHistory().filter(x=>x.id!==remove.dataset.delete))); }
-      catch { error.textContent='Istoricul nu a putut fi modificat în acest browser.'; }
-      renderHistory();
-    }
-  });
-  clearHistoryButton.addEventListener('click', () => {
-    if (confirm('Ștergi tot istoricul salvat în acest browser?')) {
-      try { localStorage.removeItem(historyKey); renderHistory(); }
-      catch { error.textContent='Istoricul nu a putut fi șters în acest browser.'; }
     }
   });
   renderHistory();
