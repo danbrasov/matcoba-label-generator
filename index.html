@@ -24,6 +24,10 @@
     #scanner-dialog { width:min(520px,calc(100% - 24px)); border:0; border-radius:14px; padding:22px; box-shadow:0 12px 48px #0005; }
     #scanner-dialog::backdrop { background:#10192399; }
     #scanner-reader { width:100%; overflow:hidden; border-radius:10px; }
+    #scanner-zoom { margin:12px 0; }
+    #scanner-zoom label { display:flex; align-items:center; gap:10px; }
+    #scanner-zoom input { flex:1; margin:0; }
+    .scan-options { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
     .scanner-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .scanner-head h2 { margin:0 0 14px; }
     #scanner-status { color:var(--muted); min-height:24px; }
@@ -114,6 +118,8 @@
     <button id="close-scanner" class="secondary" type="button">Închide</button>
   </div>
   <div id="scanner-reader"></div>
+  <div id="scanner-zoom" hidden><label for="scanner-zoom-range">Zoom cameră <input id="scanner-zoom-range" type="range"></label></div>
+  <div class="scan-options"><button id="scan-photo" class="secondary" type="button">Scanează din fotografie</button><input id="barcode-photo" type="file" accept="image/*" capture="environment" hidden></div>
   <p id="scanner-status" role="status">Se pregătește camera…</p>
 </dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -132,7 +138,31 @@
   const historyKey = 'matcoba-label-generator-history-v1';
   const scannerDialog=document.getElementById('scanner-dialog');
   const scannerStatus=document.getElementById('scanner-status');
+  const scannerZoom=document.getElementById('scanner-zoom');
+  const scannerZoomRange=document.getElementById('scanner-zoom-range');
+  const barcodePhoto=document.getElementById('barcode-photo');
+  const scanFormats=typeof Html5QrcodeSupportedFormats==='undefined' ? [] : [Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39,Html5QrcodeSupportedFormats.CODE_93,Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.ITF,Html5QrcodeSupportedFormats.CODABAR,Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.UPC_EAN_EXTENSION,Html5QrcodeSupportedFormats.DATA_MATRIX];
   let batchScanner=null;
+
+  function configureCameraZoom() {
+    scannerZoom.hidden=true;
+    try {
+      const capabilities=batchScanner.getRunningTrackCapabilities();
+      const zoom=capabilities.zoom;
+      if (!zoom) return false;
+      scannerZoomRange.min=zoom.min;
+      scannerZoomRange.max=zoom.max;
+      scannerZoomRange.step=zoom.step || 0.1;
+      scannerZoomRange.value=batchScanner.getRunningTrackSettings().zoom || zoom.min;
+      scannerZoom.hidden=false;
+      return true;
+    } catch { return false; }
+  }
+  scannerZoomRange.addEventListener('input', async () => {
+    if (!batchScanner || !batchScanner.isScanning) return;
+    try { await batchScanner.applyVideoConstraints({advanced:[{zoom:Number(scannerZoomRange.value)}]}); }
+    catch { scannerStatus.textContent='Zoomul camerei nu este disponibil în acest browser.'; }
+  });
 
   async function stopBatchScanner() {
     if (!batchScanner) return;
@@ -146,11 +176,11 @@
       scannerDialog.showModal();
       return;
     }
-    scannerStatus.textContent='Acordă acces la cameră și îndreaptă telefonul spre cod.';
+      scannerStatus.textContent='Acordă acces la cameră și ține codul de bare orizontal, în zona de scanare.';
     scannerDialog.showModal();
-    batchScanner=new Html5Qrcode('scanner-reader');
+    batchScanner=new Html5Qrcode('scanner-reader',{formatsToSupport:scanFormats,useBarCodeDetectorIfSupported:false});
     try {
-      await batchScanner.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:160}},async decodedText => {
+      await batchScanner.start({facingMode:'environment'},{fps:12,qrbox:(width,height)=>({width,height:Math.min(height,Math.max(100,Math.floor(height*0.35)))})},async decodedText => {
         const value=decodedText.trim();
         if (!/^[0-9]+$/.test(value)) {
           scannerStatus.textContent='Codul citit nu conține doar cifre. Scanează codul Batch numeric.';
@@ -161,9 +191,34 @@
         await stopBatchScanner();
         scannerDialog.close();
       },() => {});
+      if (!configureCameraZoom()) scannerStatus.textContent='Camera este pornită. Zoomul optic nu este disponibil în acest browser; apropie telefonul de cod și ține-l orizontal.';
     } catch (e) {
-      scannerStatus.textContent='Nu am putut porni camera. Permite accesul la cameră în browser și încearcă din nou.';
+      scannerStatus.textContent='Camera nu a pornit. Deschide linkul direct în Safari, permite accesul la cameră și încearcă din nou.';
       await stopBatchScanner();
+    }
+  });
+  document.getElementById('scan-photo').addEventListener('click', () => barcodePhoto.click());
+  barcodePhoto.addEventListener('change', async () => {
+    const file=barcodePhoto.files && barcodePhoto.files[0];
+    if (!file) return;
+    scannerStatus.textContent='Citesc fotografia…';
+    try {
+      await stopBatchScanner();
+      batchScanner=new Html5Qrcode('scanner-reader',{formatsToSupport:scanFormats,useBarCodeDetectorIfSupported:false});
+      const decodedText=await batchScanner.scanFile(file,true);
+      const value=decodedText.trim();
+      if (!/^[0-9]+$/.test(value)) {
+        scannerStatus.textContent='Codul citit nu conține doar cifre. Alege o fotografie clară a codului Batch.';
+        return;
+      }
+      document.getElementById('batch').value=value;
+      scannerStatus.textContent='Batch scanat din fotografie.';
+      scannerDialog.close();
+    } catch (e) {
+      scannerStatus.textContent='Nu am reușit să citesc codul. Fotografiază codul mai aproape, drept și bine luminat.';
+    } finally {
+      await stopBatchScanner();
+      barcodePhoto.value='';
     }
   });
   document.getElementById('close-scanner').addEventListener('click', async () => {
