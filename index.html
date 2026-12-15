@@ -73,7 +73,7 @@
       .details { align-self:end; margin:0; padding:0; border:0; font-size:11pt; }
       .details p { margin:0 0 3mm; }
       .payload { grid-column:2; align-self:start; width:100%; margin:0; padding:3mm; border:1px solid #bbb; border-radius:0; background:#fff; color:#111; font:7pt/1.3 Consolas,monospace; overflow-wrap:anywhere; }
-      #qr:empty, .empty { display:none; }
+      .preview:not([data-current-label]), #qr:empty, .empty { display:none !important; }
     }
     @media (max-width:460px) { .fields { grid-template-columns:1fr; } main { margin:18px auto; } .card { padding:17px; } }
     @media (max-width:460px) { #qr { min-height:0; } #qr canvas, #qr img { width:50% !important; height:auto !important; max-width:50%; } }
@@ -146,6 +146,8 @@
 (() => {
   const form = document.getElementById('label-form');
   const qrBox = document.getElementById('qr');
+  const preview = qrBox.closest('.preview');
+  const emptyPreview = qrBox.querySelector('.empty');
   const details = document.getElementById('details');
   const payloadBox = document.getElementById('payload');
   const error = document.getElementById('error');
@@ -161,6 +163,26 @@
   const barcodePhoto=document.getElementById('barcode-photo');
   const scanFormats=typeof Html5QrcodeSupportedFormats==='undefined' ? [] : [Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39,Html5QrcodeSupportedFormats.CODE_93,Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.ITF,Html5QrcodeSupportedFormats.CODABAR,Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.UPC_EAN_EXTENSION,Html5QrcodeSupportedFormats.DATA_MATRIX];
   let batchScanner=null;
+
+  function invalidateLabel() {
+    preview.removeAttribute('data-current-label');
+    qrBox.replaceChildren(emptyPreview);
+    qrBox.removeAttribute('title');
+    details.replaceChildren();
+    details.hidden=true;
+    payloadBox.replaceChildren();
+    payloadBox.hidden=true;
+    download.removeAttribute('href');
+    download.hidden=true;
+  }
+  form.addEventListener('input', invalidateLabel);
+  form.addEventListener('change', invalidateLabel);
+  form.addEventListener('invalid', invalidateLabel, true);
+
+  function setScannedBatch(value) {
+    document.getElementById('batch').value=value;
+    invalidateLabel();
+  }
 
   function formatDateField(input) {
     const cursor=input.selectionStart ?? input.value.length;
@@ -218,7 +240,7 @@
           scannerStatus.textContent='Codul citit nu conține doar cifre. Scanează codul Batch numeric.';
           return;
         }
-        document.getElementById('batch').value=value;
+        setScannedBatch(value);
         scannerStatus.textContent='Batch scanat.';
         await stopBatchScanner();
         scannerDialog.close();
@@ -243,7 +265,7 @@
         scannerStatus.textContent='Codul citit nu conține doar cifre. Alege o fotografie clară a codului Batch.';
         return;
       }
-      document.getElementById('batch').value=value;
+      setScannedBatch(value);
       scannerStatus.textContent='Batch scanat din fotografie.';
       scannerDialog.close();
     } catch (e) {
@@ -295,7 +317,7 @@
     return canvas.toDataURL('image/png');
   }
   form.addEventListener('submit', (event) => {
-    event.preventDefault(); error.textContent=''; download.hidden=true;
+    event.preventDefault(); error.textContent=''; invalidateLabel();
     if (typeof QRCode === 'undefined') { error.textContent='Nu s-a încărcat biblioteca QR. Verifică conexiunea la internet și reîncarcă pagina.'; return; }
     if (!form.reportValidity()) return;
     const v=readValues();
@@ -312,7 +334,8 @@
       download.href=drawDownload(qrCanvas,v);
       download.download=`Eticheta_QR_${safeName(v.pn)}_${safeName(v.batch)}.png`;
       download.hidden=false;
-    } catch (e) { error.textContent='Nu s-a putut genera imaginea. Reîncarcă pagina și încearcă din nou.'; }
+      preview.setAttribute('data-current-label','');
+    } catch (e) { invalidateLabel(); error.textContent='Nu s-a putut genera imaginea. Reîncarcă pagina și încearcă din nou.'; }
     finally { button.disabled=false; button.textContent='Generează codul QR'; }
   });
   function getHistory() {
@@ -352,6 +375,7 @@
         document.getElementById('batch').value=item.batch;
         document.getElementById('production').value=item.production.slice(0,4)+' '+item.production.slice(4,6)+' '+item.production.slice(6);
         document.getElementById('expiry').value=item.expiry.slice(0,4)+' '+item.expiry.slice(4,6)+' '+item.expiry.slice(6);
+        invalidateLabel();
         restoringHistory=true; form.requestSubmit(); restoringHistory=false;
       }
     }
