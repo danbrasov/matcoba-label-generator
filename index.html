@@ -15,6 +15,7 @@
     .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:22px; box-shadow:0 5px 18px #17212b0a; }
     h2 { margin:0 0 18px; font-size:19px; }
     .fields { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    label[for="production"], label[for="expiry"] { grid-column:1 / -1; }
     label { display:block; font-weight:650; font-size:14px; }
     input { width:100%; margin-top:6px; padding:11px 12px; border:1px solid #aebbc8; border-radius:8px; font:inherit; }
     input:focus { outline:3px solid #1268a833; border-color:var(--accent); }
@@ -97,12 +98,12 @@
             <small>Doar cifre. Exemplu: 1302</small>
           </label>
           <label for="production">Data producției (@6D)
-            <input id="production" name="production" type="text" inputmode="numeric" placeholder="Exemplu: 20260514" pattern="[0-9]{8}" maxlength="8" required autocomplete="off">
-            <small>Format: yyyymmdd</small>
+            <input id="production" name="production" type="text" inputmode="numeric" placeholder="Exemplu: 2026 05 14" pattern="[0-9]{4} [0-9]{2} [0-9]{2}" maxlength="10" required autocomplete="off">
+            <small>Format: YYYY MM DD</small>
           </label>
           <label for="expiry">Data expirării (@14D)
-            <input id="expiry" name="expiry" type="text" inputmode="numeric" placeholder="Exemplu: 20361214" pattern="[0-9]{8}" maxlength="8" required autocomplete="off">
-            <small>Format: yyyymmdd, conform produsului</small>
+            <input id="expiry" name="expiry" type="text" inputmode="numeric" placeholder="Exemplu: 2036 12 14" pattern="[0-9]{4} [0-9]{2} [0-9]{2}" maxlength="10" required autocomplete="off">
+            <small>Format: YYYY MM DD, conform produsului</small>
           </label>
         </div>
         <div class="actions">
@@ -158,6 +159,20 @@
   const barcodePhoto=document.getElementById('barcode-photo');
   const scanFormats=typeof Html5QrcodeSupportedFormats==='undefined' ? [] : [Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39,Html5QrcodeSupportedFormats.CODE_93,Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.ITF,Html5QrcodeSupportedFormats.CODABAR,Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.UPC_EAN_EXTENSION,Html5QrcodeSupportedFormats.DATA_MATRIX];
   let batchScanner=null;
+
+  function formatDateField(input) {
+    const cursor=input.selectionStart ?? input.value.length;
+    const digitsBeforeCursor=input.value.slice(0,cursor).replace(/\D/g,'').length;
+    const digits=input.value.replace(/\D/g,'').slice(0,8);
+    const formatted=digits.length>6 ? digits.slice(0,4)+' '+digits.slice(4,6)+' '+digits.slice(6) : digits.length>4 ? digits.slice(0,4)+' '+digits.slice(4) : digits;
+    input.value=formatted;
+    let position=0, seen=0;
+    while (position<formatted.length && seen<digitsBeforeCursor) { if (/\d/.test(formatted[position])) seen++; position++; }
+    if (digitsBeforeCursor>=4 && formatted[position]===' ') position++;
+    if (digitsBeforeCursor>=6 && formatted[position]===' ') position++;
+    input.setSelectionRange(position,position);
+  }
+  for (const id of ['production','expiry']) document.getElementById(id).addEventListener('input',event=>formatDateField(event.currentTarget));
 
   function configureCameraZoom() {
     scannerZoom.hidden=true;
@@ -251,8 +266,8 @@
     return {
       pn: document.getElementById('pn').value.trim(),
       batch: document.getElementById('batch').value.trim(),
-      production: document.getElementById('production').value.trim(),
-      expiry: document.getElementById('expiry').value.trim()
+      production: document.getElementById('production').value.replace(/\D/g,''),
+      expiry: document.getElementById('expiry').value.replace(/\D/g,'')
     };
   }
   function validDate(s) {
@@ -328,8 +343,8 @@
       if (item) {
         document.getElementById('pn').value=item.pn;
         document.getElementById('batch').value=item.batch;
-        document.getElementById('production').value=item.production;
-        document.getElementById('expiry').value=item.expiry;
+        document.getElementById('production').value=item.production.slice(0,4)+' '+item.production.slice(4,6)+' '+item.production.slice(6);
+        document.getElementById('expiry').value=item.expiry.slice(0,4)+' '+item.expiry.slice(4,6)+' '+item.expiry.slice(6);
         restoringHistory=true; form.requestSubmit(); restoringHistory=false;
       }
     }
