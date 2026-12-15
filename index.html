@@ -318,7 +318,8 @@
     historyEmpty.hidden=items.length>0;
     historyList.innerHTML=items.map(item => `<article class="history-row">
       <div><p><strong>${escapeHtml(item.pn)}</strong> · Batch: ${escapeHtml(item.batch)}</p>
-      <p>Prod.: ${escapeHtml(item.production)} · Exp.: ${escapeHtml(item.expiry)}</p>
+      <p>Prod.: ${escapeHtml(item.production)}</p>
+      <p>Exp.: ${escapeHtml(item.expiry)}</p>
       <small>${escapeHtml(new Date(item.createdAt).toLocaleString('ro-RO'))}</small></div>
       <div class="history-actions"><button class="secondary" type="button" data-regenerate="${escapeHtml(item.id)}">Regenerează</button></div>
     </article>`).join('');
