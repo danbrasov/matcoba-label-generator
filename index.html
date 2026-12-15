@@ -53,6 +53,7 @@
     .history-list { display:grid; gap:10px; margin-top:16px; }
     .history-row { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px; border:1px solid var(--line); border-radius:9px; }
     .history-row p { margin:3px 0; }
+    .history-date-line { display:grid; grid-template-columns:52px 1fr; gap:8px; }
     .history-actions { display:flex; gap:8px; flex-wrap:wrap; }
     .secondary { background:#e9eff4; color:var(--ink); padding:8px 11px; font-size:14px; }
     .secondary:hover { background:#dbe5ed; }
@@ -276,9 +277,13 @@
     const dt=new Date(Date.UTC(y,m-1,d));
     return dt.getUTCFullYear()===y && dt.getUTCMonth()===m-1 && dt.getUTCDate()===d;
   }
+  function formatDateDisplay(value) {
+    return /^\d{8}$/.test(value) ? value.slice(0,4)+' '+value.slice(4,6)+' '+value.slice(6) : value;
+  }
+
   function drawDownload(qrCanvas, v) {
     const scale=2, width=900, qrSize=480, pad=34;
-    const textLines=[['PN celulă',v.pn],['Batch',v.batch],['Data producției',v.production],['Data expirării',v.expiry]];
+    const textLines=[['PN celulă',v.pn],['Batch',v.batch],['Data producției',formatDateDisplay(v.production)],['Data expirării',formatDateDisplay(v.expiry)]];
     const height=qrSize+pad*2+36+textLines.length*47+24;
     const canvas=document.createElement('canvas'); canvas.width=width*scale; canvas.height=height*scale;
     const ctx=canvas.getContext('2d'); ctx.scale(scale,scale); ctx.fillStyle='#fff'; ctx.fillRect(0,0,width,height);
@@ -300,7 +305,7 @@
       new QRCode(qrBox,{text:makePayload(v),width:440,height:440,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
       const qrCanvas=qrBox.querySelector('canvas');
       if (!qrCanvas) throw new Error('QR canvas unavailable');
-      details.innerHTML=`<p><strong>PN celulă:</strong> ${escapeHtml(v.pn)}</p><p><strong>Batch:</strong> ${escapeHtml(v.batch)}</p><p><strong>Data producției:</strong> ${v.production}</p><p><strong>Data expirării:</strong> ${v.expiry}</p>`;
+      details.innerHTML=`<p><strong>PN celulă:</strong> ${escapeHtml(v.pn)}</p><p><strong>Batch:</strong> ${escapeHtml(v.batch)}</p><p><strong>Data producției:</strong> ${formatDateDisplay(v.production)}</p><p><strong>Data expirării:</strong> ${formatDateDisplay(v.expiry)}</p>`;
       details.hidden=false;
       payloadBox.textContent=makePayload(v); payloadBox.hidden=false;
       download.href=drawDownload(qrCanvas,v);
@@ -318,8 +323,8 @@
     historyEmpty.hidden=items.length>0;
     historyList.innerHTML=items.map(item => `<article class="history-row">
       <div><p><strong>${escapeHtml(item.pn)}</strong> · Batch: ${escapeHtml(item.batch)}</p>
-      <p>Prod.: ${escapeHtml(item.production)}</p>
-      <p>Exp.: ${escapeHtml(item.expiry)}</p>
+      <p class="history-date-line"><span>Prod.:</span><span>${formatDateDisplay(item.production)}</span></p>
+      <p class="history-date-line"><span>Exp.:</span><span>${formatDateDisplay(item.expiry)}</span></p>
       <small>${escapeHtml(new Date(item.createdAt).toLocaleString('ro-RO'))}</small></div>
       <div class="history-actions"><button class="secondary" type="button" data-regenerate="${escapeHtml(item.id)}">Regenerează</button></div>
     </article>`).join('');
