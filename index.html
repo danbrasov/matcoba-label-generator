@@ -18,6 +18,15 @@
     label { display:block; font-weight:650; font-size:14px; }
     input { width:100%; margin-top:6px; padding:11px 12px; border:1px solid #aebbc8; border-radius:8px; font:inherit; }
     input:focus { outline:3px solid #1268a833; border-color:var(--accent); }
+    .scan-field { display:flex; gap:8px; align-items:center; }
+    .scan-field input { min-width:0; flex:1; }
+    .scan-field button { flex-shrink:0; margin-top:6px; white-space:nowrap; }
+    #scanner-dialog { width:min(520px,calc(100% - 24px)); border:0; border-radius:14px; padding:22px; box-shadow:0 12px 48px #0005; }
+    #scanner-dialog::backdrop { background:#10192399; }
+    #scanner-reader { width:100%; overflow:hidden; border-radius:10px; }
+    .scanner-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .scanner-head h2 { margin:0 0 14px; }
+    #scanner-status { color:var(--muted); min-height:24px; }
     small { display:block; margin-top:5px; color:var(--muted); font-weight:400; }
     button { border:0; border-radius:8px; padding:12px 16px; background:var(--accent); color:#fff; font:650 15px inherit; cursor:pointer; }
     button:hover { background:#0b568f; }
@@ -62,7 +71,10 @@
             <small>Exemplu: 801234</small>
           </label>
           <label for="batch">Batch (@1T)
-            <input id="batch" name="batch" type="text" inputmode="numeric" pattern="[0-9]+" placeholder="Exemplu: 1302" required autocomplete="off">
+            <div class="scan-field">
+              <input id="batch" name="batch" type="text" inputmode="numeric" pattern="[0-9]+" placeholder="Exemplu: 1302" required autocomplete="off">
+              <button id="scan-batch" class="secondary" type="button">Scanează</button>
+            </div>
             <small>Doar cifre. Exemplu: 1302</small>
           </label>
           <label for="production">Data producției (@6D)
@@ -96,7 +108,16 @@
     <div id="history-list" class="history-list"></div>
   </section>
 </main>
+<dialog id="scanner-dialog" aria-labelledby="scanner-title">
+  <div class="scanner-head">
+    <h2 id="scanner-title">Scanează codul Batch</h2>
+    <button id="close-scanner" class="secondary" type="button">Închide</button>
+  </div>
+  <div id="scanner-reader"></div>
+  <p id="scanner-status" role="status">Se pregătește camera…</p>
+</dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 (() => {
   const form = document.getElementById('label-form');
@@ -109,6 +130,48 @@
   const historyList = document.getElementById('history-list');
   const historyEmpty = document.getElementById('history-empty');
   const historyKey = 'matcoba-label-generator-history-v1';
+  const scannerDialog=document.getElementById('scanner-dialog');
+  const scannerStatus=document.getElementById('scanner-status');
+  let batchScanner=null;
+
+  async function stopBatchScanner() {
+    if (!batchScanner) return;
+    try { if (batchScanner.isScanning) await batchScanner.stop(); } catch {}
+    try { batchScanner.clear(); } catch {}
+    batchScanner=null;
+  }
+  document.getElementById('scan-batch').addEventListener('click', async () => {
+    if (typeof Html5Qrcode === 'undefined') {
+      scannerStatus.textContent='Scannerul nu s-a încărcat. Verifică conexiunea la internet și reîncarcă pagina.';
+      scannerDialog.showModal();
+      return;
+    }
+    scannerStatus.textContent='Acordă acces la cameră și îndreaptă telefonul spre cod.';
+    scannerDialog.showModal();
+    batchScanner=new Html5Qrcode('scanner-reader');
+    try {
+      await batchScanner.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:160}},async decodedText => {
+        const value=decodedText.trim();
+        if (!/^[0-9]+$/.test(value)) {
+          scannerStatus.textContent='Codul citit nu conține doar cifre. Scanează codul Batch numeric.';
+          return;
+        }
+        document.getElementById('batch').value=value;
+        scannerStatus.textContent='Batch scanat.';
+        await stopBatchScanner();
+        scannerDialog.close();
+      },() => {});
+    } catch (e) {
+      scannerStatus.textContent='Nu am putut porni camera. Permite accesul la cameră în browser și încearcă din nou.';
+      await stopBatchScanner();
+    }
+  });
+  document.getElementById('close-scanner').addEventListener('click', async () => {
+    await stopBatchScanner();
+    scannerDialog.close();
+  });
+  scannerDialog.addEventListener('cancel', () => { stopBatchScanner(); });
+  scannerDialog.addEventListener('close', () => { stopBatchScanner(); });
 
   function makePayload(v) {
     // Șablonul original, cu delimitatorul @ în locul ghilimelelor.
